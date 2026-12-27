@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NepSync — Watch</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 960px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+
+      video {
+        width: 100%;
+        border-radius: 8px;
+        background: #000;
+      }
+
+      .share-row {
+        display: flex;
+        gap: 0.5rem;
+        margin: 1rem 0;
+      }
+
+      .share-row input {
+        flex: 1;
+        padding: 0.5rem;
+        font-family: monospace;
+      }
+
+      button {
+        padding: 0.5rem 1rem;
+        cursor: pointer;
+      }
+
+      .meta {
+        color: #555;
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="video-title">Loading...</h1>
+    <video id="player" controls playsinline hidden></video>
+
+    <div id="share-box" hidden>
+      <div class="share-row">
+        <input id="share-url" type="text" readonly />
+        <button id="copy-btn" type="button">Copy link</button>
+      </div>
+      <p id="expires-at" class="meta"></p>
+    </div>
+
+    <p id="error-msg" hidden></p>
+    <p><a href="/">Upload another video</a></p>
+
+    <script>
+      const id = window.location.pathname.split('/').filter(Boolean).pop();
+      const titleEl = document.querySelector('#video-title');
+      const player = document.querySelector('#player');
+      const shareBox = document.querySelector('#share-box');
+      const shareUrl = document.querySelector('#share-url');
+      const copyBtn = document.querySelector('#copy-btn');
+      const expiresEl = document.querySelector('#expires-at');
+      const errorEl = document.querySelector('#error-msg');
+
+      async function loadVideo() {
+        try {
+          const res = await fetch(`/api/videos/${encodeURIComponent(id)}`);
+          if (!res.ok) throw new Error('This link does not exist or has expired.');
+
+          const data = await res.json();
+          document.title = `${data.originalName} — NepSync`;
+          titleEl.textContent = data.originalName;
+          player.src = data.videoUrl;
+          player.hidden = false;
+
+          shareUrl.value = window.location.href;
+          expiresEl.textContent = `Link expires at ${new Date(data.expiresAt).toLocaleString()}.`;
+          shareBox.hidden = false;
+        } catch (err) {
+          titleEl.textContent = 'Unavailable';
+          errorEl.textContent = err.message;
+          errorEl.hidden = false;
+        }
+      }
+
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(shareUrl.value);
+          copyBtn.textContent = 'Copied!';
+        } catch {
+          // Fallback on plain HTTP non-localhost URLs where Clipboard API is restricted
+          shareUrl.select();
+          document.execCommand('copy');
+          copyBtn.textContent = 'Copied!';
+        }
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy link';
+        }, 1500);
+      });
+
+      loadVideo();
+    </script>
+  </body>
+</html>

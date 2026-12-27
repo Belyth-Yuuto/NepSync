@@ -1,17 +1,143 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>NepSync</title>
+    <title>NepSync — Upload</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 720px;
+        margin: 3rem auto;
+        padding: 0 1rem;
+      }
+
+      #drop-zone {
+        display: block;
+        border: 2px dashed #888;
+        border-radius: 10px;
+        padding: 3rem 1rem;
+        text-align: center;
+        cursor: pointer;
+        margin-bottom: 1rem;
+        transition: border-color 0.15s, background-color 0.15s;
+      }
+
+      #drop-zone.is-dragover {
+        border-color: #2563eb;
+        background-color: rgba(37, 99, 235, 0.08);
+      }
+
+      #status {
+        margin-top: 1rem;
+        color: #333;
+      }
+    </style>
   </head>
   <body>
     <h1>NepSync</h1>
-    <form id="add-form">
-      <input id="item-input" placeholder="Add an item..." required />
-      <button type="submit">Add</button>
-    </form>
-    <ul id="item-list"></ul>
-    <script type="module" src="/app.js"></script>
+    <label id="drop-zone" for="media-picker">
+      Drop an MP4, WebM, or OGG video here, or click to choose one.
+    </label>
+    <input
+      id="media-picker"
+      type="file"
+      accept="video/mp4,video/webm,video/ogg,.mp4,.webm,.ogg"
+    />
+    <p id="status"></p>
+
+    <script>
+      const dropZone = document.querySelector('#drop-zone');
+      const picker = document.querySelector('#media-picker');
+      const statusEl = document.querySelector('#status');
+      let uploading = false;
+
+      function setStatus(message) {
+        statusEl.textContent = message;
+      }
+
+      function uploadFile(file) {
+        if (!file || uploading) return;
+        uploading = true;
+        picker.disabled = true;
+
+        const formData = new FormData();
+        formData.append('video', file);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/upload');
+
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) {
+            const pct = Math.round((event.loaded / event.total) * 100);
+            setStatus(`Uploading ${file.name}: ${pct}%`);
+          }
+        };
+
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const data = JSON.parse(xhr.responseText);
+              window.location.href = data.url;
+              return;
+            } catch {
+              setStatus('Unexpected server response.');
+            }
+          } else {
+            let msg = `Upload failed (HTTP ${xhr.status}).`;
+            try {
+              msg = JSON.parse(xhr.responseText).error || msg;
+            } catch {}
+            setStatus(msg);
+          }
+          uploading = false;
+          picker.disabled = false;
+          picker.value = '';
+        };
+
+        xhr.onerror = () => {
+          setStatus('Network error during upload.');
+          uploading = false;
+          picker.disabled = false;
+          picker.value = '';
+        };
+
+        xhr.send(formData);
+      }
+
+      picker.addEventListener('change', () => {
+        uploadFile(picker.files?.[0]);
+      });
+
+      let dragDepth = 0;
+
+      ['dragover', 'drop'].forEach((name) => {
+        window.addEventListener(name, (e) => e.preventDefault());
+      });
+
+      dropZone.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragDepth += 1;
+        dropZone.classList.add('is-dragover');
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      });
+
+      dropZone.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) dropZone.classList.remove('is-dragover');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        dropZone.classList.remove('is-dragover');
+        uploadFile(e.dataTransfer?.files?.[0]);
+      });
+    </script>
   </body>
 </html>
